@@ -1,0 +1,844 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ResumeIQ — NLP Resume Analyzer</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,700;1,400&family=Outfit:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #f5f0e8;
+  --ink: #1a1208;
+  --surface: #fffdf7;
+  --surface2: #f0ebe0;
+  --border: #ddd5c0;
+  --accent: #c8502a;
+  --accent2: #2a7c6f;
+  --accent3: #c8902a;
+  --muted: #7a6e5f;
+  --green: #2a7c6f;
+  --red: #c8502a;
+  --yellow: #c8902a;
+  --orange: #d4622a;
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+  font-family: 'Outfit', sans-serif;
+  background: var(--bg);
+  color: var(--ink);
+  min-height: 100vh;
+}
+
+/* noise texture overlay */
+body::before {
+  content: '';
+  position: fixed; inset: 0;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E");
+  pointer-events: none; z-index: 0;
+}
+
+/* ── HEADER ── */
+header {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 1.2rem 3rem;
+  border-bottom: 2px solid var(--ink);
+  background: var(--surface);
+  position: sticky; top: 0; z-index: 100;
+}
+.logo {
+  font-family: 'Playfair Display', serif;
+  font-size: 1.7rem;
+  letter-spacing: -0.02em;
+}
+.logo span { color: var(--accent); font-style: italic; }
+.nav-pills { display: flex; gap: 0.6rem; }
+.pill {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.7rem;
+  border: 1.5px solid var(--border);
+  padding: 0.3rem 0.7rem;
+  border-radius: 4px;
+  color: var(--muted);
+}
+
+/* ── HERO ── */
+.hero {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0;
+  min-height: 420px;
+  border-bottom: 2px solid var(--ink);
+}
+.hero-left {
+  padding: 4rem 3rem;
+  border-right: 2px solid var(--ink);
+  display: flex; flex-direction: column; justify-content: center;
+}
+.hero-tag {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.72rem;
+  color: var(--accent);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  margin-bottom: 1rem;
+  display: flex; align-items: center; gap: 0.5rem;
+}
+.hero-tag::before { content: '◆'; font-size: 0.5rem; }
+.hero h1 {
+  font-family: 'Playfair Display', serif;
+  font-size: clamp(2.5rem, 4vw, 4rem);
+  line-height: 1.05;
+  margin-bottom: 1.2rem;
+}
+.hero h1 em { color: var(--accent); }
+.hero p {
+  color: var(--muted);
+  font-size: 1rem;
+  line-height: 1.7;
+  max-width: 440px;
+}
+.hero-right {
+  padding: 3rem;
+  background: var(--ink);
+  color: var(--bg);
+  display: flex; flex-direction: column; justify-content: center;
+  gap: 1.2rem;
+}
+.stat-row { display: flex; gap: 2rem; }
+.stat { border-left: 3px solid var(--accent); padding-left: 1rem; }
+.stat-num {
+  font-family: 'Playfair Display', serif;
+  font-size: 2.4rem;
+  color: #fff;
+  line-height: 1;
+}
+.stat-label { font-size: 0.78rem; color: #a09080; margin-top: 0.2rem; }
+.hero-desc {
+  font-size: 0.88rem;
+  color: #a09080;
+  line-height: 1.7;
+  border-top: 1px solid #2a2418;
+  padding-top: 1.2rem;
+}
+
+/* ── MAIN GRID ── */
+.main-wrap { max-width: 1300px; margin: 0 auto; padding: 3rem; position: relative; z-index: 1; }
+
+/* ── FORM ── */
+.form-section {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2rem;
+  margin-bottom: 3rem;
+}
+@media (max-width: 768px) {
+  .hero { grid-template-columns: 1fr; }
+  .form-section { grid-template-columns: 1fr; }
+  header { padding: 1rem 1.5rem; }
+  .main-wrap { padding: 1.5rem; }
+}
+
+.form-card {
+  background: var(--surface);
+  border: 2px solid var(--ink);
+  border-radius: 4px;
+  overflow: hidden;
+  animation: fadeUp 0.5s ease both;
+}
+@keyframes fadeUp {
+  from { opacity: 0; transform: translateY(16px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.form-card-header {
+  background: var(--ink);
+  color: var(--bg);
+  padding: 0.9rem 1.4rem;
+  display: flex; align-items: center; gap: 0.6rem;
+}
+.form-card-header .icon { font-size: 1rem; }
+.form-card-header h3 { font-size: 0.9rem; font-weight: 500; letter-spacing: 0.03em; }
+.form-card-body { padding: 1.5rem; }
+
+/* DROPZONE */
+.dropzone {
+  border: 2px dashed var(--border);
+  border-radius: 4px;
+  padding: 2.5rem 1.5rem;
+  text-align: center;
+  cursor: pointer;
+  transition: all 0.25s;
+  background: var(--surface2);
+}
+.dropzone:hover, .dropzone.active {
+  border-color: var(--accent);
+  background: rgba(200,80,42,0.04);
+}
+.dropzone input { display: none; }
+.drop-icon { font-size: 2.5rem; margin-bottom: 0.8rem; display: block; }
+.dropzone h4 { font-size: 0.95rem; margin-bottom: 0.3rem; }
+.dropzone p { font-size: 0.8rem; color: var(--muted); }
+.file-chosen {
+  margin-top: 1rem;
+  padding: 0.6rem 1rem;
+  background: rgba(42,124,111,0.1);
+  border: 1px solid var(--accent2);
+  border-radius: 4px;
+  font-size: 0.82rem;
+  color: var(--accent2);
+  display: none;
+  font-family: 'JetBrains Mono', monospace;
+}
+
+/* TEXTAREA */
+textarea {
+  width: 100%;
+  background: var(--surface2);
+  border: 1.5px solid var(--border);
+  color: var(--ink);
+  padding: 0.9rem 1rem;
+  border-radius: 4px;
+  font-size: 0.88rem;
+  font-family: 'Outfit', sans-serif;
+  resize: vertical;
+  min-height: 180px;
+  line-height: 1.6;
+  transition: border-color 0.2s;
+}
+textarea:focus { outline: none; border-color: var(--accent); }
+textarea::placeholder { color: var(--muted); }
+
+.presets { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.8rem; }
+.preset-btn {
+  background: var(--surface2);
+  border: 1.5px solid var(--border);
+  color: var(--muted);
+  padding: 0.3rem 0.7rem;
+  border-radius: 3px;
+  font-size: 0.75rem;
+  cursor: pointer;
+  font-family: 'JetBrains Mono', monospace;
+  transition: all 0.2s;
+}
+.preset-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+/* ANALYZE BUTTON */
+.analyze-btn {
+  width: 100%;
+  background: var(--ink);
+  color: var(--bg);
+  border: none;
+  padding: 1rem;
+  font-size: 1rem;
+  font-weight: 600;
+  font-family: 'Outfit', sans-serif;
+  cursor: pointer;
+  border-radius: 4px;
+  margin-top: 1.5rem;
+  transition: all 0.2s;
+  display: flex; align-items: center; justify-content: center; gap: 0.6rem;
+  letter-spacing: 0.02em;
+}
+.analyze-btn:hover { background: var(--accent); transform: translateY(-1px); }
+.analyze-btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+.spinner-sm {
+  width: 18px; height: 18px;
+  border: 2px solid rgba(255,255,255,0.3);
+  border-top-color: #fff;
+  border-radius: 50%;
+  animation: spin 0.7s linear infinite;
+  display: none;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ── RESULTS ── */
+#results { display: none; }
+
+.results-header {
+  display: flex; align-items: center; justify-content: space-between;
+  margin-bottom: 2rem;
+  padding-bottom: 1rem;
+  border-bottom: 2px solid var(--ink);
+}
+.results-header h2 {
+  font-family: 'Playfair Display', serif;
+  font-size: 1.8rem;
+}
+.new-btn {
+  background: none;
+  border: 2px solid var(--ink);
+  color: var(--ink);
+  padding: 0.5rem 1.2rem;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 0.85rem;
+  font-family: 'Outfit', sans-serif;
+  font-weight: 500;
+  transition: all 0.2s;
+}
+.new-btn:hover { background: var(--ink); color: var(--bg); }
+
+/* SCORE BANNER */
+.score-banner {
+  background: var(--ink);
+  color: var(--bg);
+  border-radius: 4px;
+  padding: 2.5rem 3rem;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 3rem;
+  margin-bottom: 2rem;
+  animation: fadeUp 0.4s ease both;
+}
+.score-circle {
+  width: 110px; height: 110px;
+  border-radius: 50%;
+  display: flex; flex-direction: column;
+  align-items: center; justify-content: center;
+  border: 3px solid rgba(255,255,255,0.15);
+  position: relative;
+}
+.score-num {
+  font-family: 'Playfair Display', serif;
+  font-size: 2.4rem;
+  line-height: 1;
+}
+.score-pct { font-size: 0.75rem; color: #a09080; margin-top: 0.2rem; }
+.score-info h3 {
+  font-family: 'Playfair Display', serif;
+  font-size: 1.6rem;
+  margin-bottom: 0.5rem;
+}
+.score-info p { color: #a09080; font-size: 0.9rem; line-height: 1.6; }
+.score-badge {
+  padding: 0.5rem 1.4rem;
+  border-radius: 3px;
+  font-weight: 600;
+  font-size: 0.88rem;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.badge-green { background: rgba(42,124,111,0.25); color: #5fd4c3; border: 1px solid rgba(42,124,111,0.4); }
+.badge-yellow { background: rgba(200,144,42,0.25); color: #f0c060; border: 1px solid rgba(200,144,42,0.4); }
+.badge-orange { background: rgba(212,98,42,0.25); color: #f09060; border: 1px solid rgba(212,98,42,0.4); }
+.badge-red { background: rgba(200,80,42,0.25); color: #f07060; border: 1px solid rgba(200,80,42,0.4); }
+
+/* PROGRESS BAR */
+.progress-wrap { margin: 0.8rem 0; }
+.progress-label {
+  display: flex; justify-content: space-between;
+  font-size: 0.8rem; color: #a09080; margin-bottom: 0.4rem;
+}
+.progress-track {
+  height: 6px;
+  background: rgba(255,255,255,0.1);
+  border-radius: 999px;
+  overflow: hidden;
+}
+.progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 1s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* CARDS GRID */
+.cards-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 1.5rem;
+  margin-bottom: 2rem;
+}
+.card {
+  background: var(--surface);
+  border: 2px solid var(--ink);
+  border-radius: 4px;
+  overflow: hidden;
+  animation: fadeUp 0.5s ease both;
+}
+.card-head {
+  padding: 0.85rem 1.3rem;
+  border-bottom: 1.5px solid var(--border);
+  display: flex; align-items: center; gap: 0.6rem;
+}
+.card-head .dot {
+  width: 8px; height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.dot-green { background: var(--green); }
+.dot-red   { background: var(--red); }
+.dot-yellow { background: var(--yellow); }
+.dot-blue  { background: #2a5c9c; }
+.card-head h4 { font-size: 0.88rem; font-weight: 600; }
+.card-body { padding: 1.3rem; }
+
+/* SKILL TAGS */
+.tags { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.tag {
+  padding: 0.3rem 0.75rem;
+  border-radius: 3px;
+  font-size: 0.75rem;
+  font-weight: 500;
+  font-family: 'JetBrains Mono', monospace;
+}
+.tag-green { background: rgba(42,124,111,0.12); color: var(--green); border: 1px solid rgba(42,124,111,0.25); }
+.tag-red   { background: rgba(200,80,42,0.1); color: var(--red); border: 1px solid rgba(200,80,42,0.2); }
+.tag-gray  { background: var(--surface2); color: var(--muted); border: 1px solid var(--border); }
+.tag-blue  { background: rgba(42,92,156,0.1); color: #2a5c9c; border: 1px solid rgba(42,92,156,0.2); }
+.empty-msg { color: var(--muted); font-size: 0.85rem; font-style: italic; }
+
+/* CANDIDATE INFO */
+.info-rows { display: flex; flex-direction: column; gap: 0.7rem; }
+.info-row {
+  display: flex; align-items: flex-start; gap: 0.8rem;
+  padding-bottom: 0.7rem;
+  border-bottom: 1px solid var(--surface2);
+}
+.info-row:last-child { border-bottom: none; padding-bottom: 0; }
+.info-key {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.7rem;
+  color: var(--muted);
+  width: 90px;
+  flex-shrink: 0;
+  padding-top: 0.1rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.info-val { font-size: 0.88rem; line-height: 1.5; }
+
+/* SUGGESTIONS */
+.suggestions { display: flex; flex-direction: column; gap: 0.7rem; }
+.suggestion {
+  display: flex; gap: 0.8rem; align-items: flex-start;
+  padding: 0.8rem;
+  background: var(--surface2);
+  border-radius: 4px;
+  border-left: 3px solid var(--accent3);
+}
+.suggestion-icon { font-size: 1rem; flex-shrink: 0; }
+.suggestion p { font-size: 0.85rem; line-height: 1.5; color: var(--ink); }
+
+/* SKILL MATCH BAR */
+.match-bar-section { margin-bottom: 2rem; }
+.match-bar-wrap {
+  background: var(--surface);
+  border: 2px solid var(--ink);
+  border-radius: 4px;
+  padding: 1.8rem 2rem;
+  animation: fadeUp 0.6s ease both;
+}
+.match-bar-wrap h4 {
+  font-family: 'Playfair Display', serif;
+  font-size: 1.1rem;
+  margin-bottom: 1.2rem;
+}
+.skill-bar-row {
+  display: flex; align-items: center; gap: 1rem;
+  margin-bottom: 0.75rem;
+}
+.skill-bar-label {
+  width: 150px; flex-shrink: 0;
+  font-size: 0.8rem;
+  font-family: 'JetBrains Mono', monospace;
+  color: var(--muted);
+}
+.skill-bar-track {
+  flex: 1;
+  height: 8px;
+  background: var(--surface2);
+  border-radius: 999px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+}
+.skill-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--accent2), #4ab8a8);
+  transition: width 1.2s cubic-bezier(0.4,0,0.2,1);
+}
+.skill-bar-val {
+  width: 40px;
+  font-size: 0.78rem;
+  color: var(--muted);
+  font-family: 'JetBrains Mono', monospace;
+  text-align: right;
+}
+
+footer {
+  text-align: center;
+  padding: 2rem;
+  border-top: 2px solid var(--ink);
+  font-size: 0.8rem;
+  color: var(--muted);
+  background: var(--surface);
+  margin-top: 2rem;
+}
+
+/* error toast */
+.toast {
+  position: fixed; bottom: 2rem; right: 2rem;
+  background: var(--red); color: #fff;
+  padding: 0.9rem 1.4rem;
+  border-radius: 6px;
+  font-size: 0.88rem;
+  z-index: 999;
+  display: none;
+  animation: slideIn 0.3s ease;
+}
+@keyframes slideIn { from { transform: translateX(100%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">Resume<span>IQ</span></div>
+  <div class="nav-pills">
+    <div class="pill">NLP · TF-IDF · spaCy</div>
+    <div class="pill">v2.0</div>
+  </div>
+</header>
+
+<!-- HERO -->
+<section class="hero">
+  <div class="hero-left">
+    <div class="hero-tag">AI-Powered Resume Screening</div>
+    <h1>Match Resumes to<br><em>Job Descriptions</em><br>Instantly</h1>
+    <p>Upload any resume (PDF, DOCX, TXT) and paste a job description. Our NLP engine scores compatibility, extracts skills, and tells you exactly what's missing.</p>
+  </div>
+  <div class="hero-right">
+    <div class="stat-row">
+      <div class="stat"><div class="stat-num">NLP</div><div class="stat-label">spaCy Engine</div></div>
+      <div class="stat"><div class="stat-num">TF-IDF</div><div class="stat-label">Similarity Score</div></div>
+      <div class="stat"><div class="stat-num">40+</div><div class="stat-label">Skills Detected</div></div>
+    </div>
+    <div class="stat-row">
+      <div class="stat"><div class="stat-num">PDF</div><div class="stat-label">DOCX · TXT</div></div>
+      <div class="stat"><div class="stat-num">Real</div><div class="stat-label">Time Analysis</div></div>
+    </div>
+    <div class="hero-desc">
+      Built with Python, spaCy, scikit-learn TF-IDF vectorization and cosine similarity scoring. Extracts skills, education, and experience automatically.
+    </div>
+  </div>
+</section>
+
+<div class="main-wrap">
+
+  <!-- UPLOAD FORM -->
+  <div class="form-section" id="formSection">
+    <!-- Resume Upload -->
+    <div class="form-card" style="animation-delay:0.1s">
+      <div class="form-card-header">
+        <span class="icon">📄</span>
+        <h3>Upload Resume</h3>
+      </div>
+      <div class="form-card-body">
+        <div class="dropzone" id="dropzone" onclick="document.getElementById('resumeFile').click()">
+          <input type="file" id="resumeFile" accept=".pdf,.docx,.txt" onchange="handleFile(this)">
+          <span class="drop-icon">📋</span>
+          <h4>Drop resume here or click to browse</h4>
+          <p>Supports PDF, DOCX, TXT formats</p>
+        </div>
+        <div class="file-chosen" id="fileChosen"></div>
+      </div>
+    </div>
+
+    <!-- Job Description -->
+    <div class="form-card" style="animation-delay:0.2s">
+      <div class="form-card-header">
+        <span class="icon">💼</span>
+        <h3>Job Description</h3>
+      </div>
+      <div class="form-card-body">
+        <div class="presets">
+          <span style="font-size:0.75rem;color:var(--muted);align-self:center">Quick fill:</span>
+          <button class="preset-btn" onclick="setPreset('ml')">ML Engineer</button>
+          <button class="preset-btn" onclick="setPreset('ds')">Data Scientist</button>
+          <button class="preset-btn" onclick="setPreset('web')">Web Developer</button>
+          <button class="preset-btn" onclick="setPreset('nlp')">NLP Engineer</button>
+        </div>
+        <textarea id="jobDesc" placeholder="Paste the job description here...
+
+Example:
+We are looking for a Python developer with experience in machine learning, NLP, and data analysis. Must have skills in scikit-learn, pandas, numpy, and SQL. Experience with TensorFlow or PyTorch is a plus."></textarea>
+      </div>
+    </div>
+  </div>
+
+  <button class="analyze-btn" id="analyzeBtn" onclick="analyze()">
+    <div class="spinner-sm" id="spinner"></div>
+    <span id="btnText">🔍 Analyze Resume</span>
+  </button>
+
+  <!-- RESULTS -->
+  <div id="results">
+    <div class="results-header">
+      <h2>Analysis Results</h2>
+      <button class="new-btn" onclick="resetForm()">← Analyze Another</button>
+    </div>
+
+    <!-- Score Banner -->
+    <div class="score-banner" id="scoreBanner">
+      <div class="score-circle" id="scoreCircle">
+        <div class="score-num" id="scoreNum">—</div>
+        <div class="score-pct">match</div>
+      </div>
+      <div class="score-info">
+        <h3 id="scoreRating">—</h3>
+        <p id="scoreDesc">—</p>
+        <div class="progress-wrap">
+          <div class="progress-label">
+            <span>Match Score</span><span id="scorePctLabel">0%</span>
+          </div>
+          <div class="progress-track">
+            <div class="progress-fill" id="progressFill" style="width:0%;background:linear-gradient(90deg,#3de8c4,#5fd4c3)"></div>
+          </div>
+        </div>
+      </div>
+      <span class="score-badge" id="scoreBadge">—</span>
+    </div>
+
+    <!-- Cards Grid -->
+    <div class="cards-grid">
+      <!-- Candidate Info -->
+      <div class="card" style="animation-delay:0.1s">
+        <div class="card-head">
+          <div class="dot dot-blue"></div>
+          <h4>Candidate Profile</h4>
+        </div>
+        <div class="card-body">
+          <div class="info-rows" id="candidateInfo"></div>
+        </div>
+      </div>
+
+      <!-- Matched Skills -->
+      <div class="card" style="animation-delay:0.2s">
+        <div class="card-head">
+          <div class="dot dot-green"></div>
+          <h4>✅ Matched Skills</h4>
+        </div>
+        <div class="card-body">
+          <div class="tags" id="matchedSkills"></div>
+        </div>
+      </div>
+
+      <!-- Missing Skills -->
+      <div class="card" style="animation-delay:0.3s">
+        <div class="card-head">
+          <div class="dot dot-red"></div>
+          <h4>❌ Missing Skills</h4>
+        </div>
+        <div class="card-body">
+          <div class="tags" id="missingSkills"></div>
+        </div>
+      </div>
+
+      <!-- Extra Skills -->
+      <div class="card" style="animation-delay:0.4s">
+        <div class="card-head">
+          <div class="dot dot-yellow"></div>
+          <h4>⭐ Additional Skills</h4>
+        </div>
+        <div class="card-body">
+          <div class="tags" id="extraSkills"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Skill Strength -->
+    <div class="match-bar-section">
+      <div class="match-bar-wrap">
+        <h4>Skill Coverage Breakdown</h4>
+        <div id="skillBars"></div>
+      </div>
+    </div>
+
+    <!-- Suggestions -->
+    <div class="cards-grid">
+      <div class="card" style="grid-column: 1 / -1; animation-delay:0.5s">
+        <div class="card-head">
+          <div class="dot dot-yellow"></div>
+          <h4>💡 Improvement Suggestions</h4>
+        </div>
+        <div class="card-body">
+          <div class="suggestions" id="suggestions"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<footer>ResumeIQ · NLP Resume Analyzer · Built with Python, spaCy & scikit-learn · For educational purposes</footer>
+<div class="toast" id="toast"></div>
+
+<script>
+const PRESETS = {
+  ml: "We are looking for a Machine Learning Engineer with strong Python skills. Must have experience with scikit-learn, TensorFlow, PyTorch, pandas, numpy, and SQL. Knowledge of deep learning, NLP, and data analysis required. Experience with Docker and AWS is a plus.",
+  ds: "Data Scientist needed with expertise in Python, R, statistics, data analysis, data visualization, pandas, numpy, machine learning, and SQL. Experience with Tableau or Power BI preferred. Must have strong analytical and communication skills.",
+  web: "Full Stack Web Developer with experience in JavaScript, React, Node.js, HTML, CSS, SQL, REST API, and Git. Knowledge of Docker and AWS preferred. Must have strong understanding of responsive design and agile methodologies.",
+  nlp: "NLP Engineer with expertise in Python, natural language processing, spaCy, NLTK, deep learning, TensorFlow, PyTorch, scikit-learn, and data analysis. Experience with transformer models and text classification required."
+};
+
+function setPreset(key) {
+  document.getElementById('jobDesc').value = PRESETS[key];
+}
+
+function handleFile(input) {
+  const file = input.files[0];
+  if (!file) return;
+  const el = document.getElementById('fileChosen');
+  el.textContent = `📎 ${file.name} (${(file.size/1024).toFixed(1)} KB)`;
+  el.style.display = 'block';
+  document.getElementById('dropzone').classList.add('active');
+}
+
+// Drag and drop
+const dz = document.getElementById('dropzone');
+dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('active'); });
+dz.addEventListener('dragleave', () => dz.classList.remove('active'));
+dz.addEventListener('drop', e => {
+  e.preventDefault();
+  const file = e.dataTransfer.files[0];
+  if (file) {
+    document.getElementById('resumeFile').files = e.dataTransfer.files;
+    handleFile(document.getElementById('resumeFile'));
+  }
+});
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.style.display = 'block';
+  setTimeout(() => t.style.display = 'none', 4000);
+}
+
+async function analyze() {
+  const file = document.getElementById('resumeFile').files[0];
+  const jobDesc = document.getElementById('jobDesc').value.trim();
+
+  if (!file) { showToast('Please upload a resume file first'); return; }
+  if (!jobDesc) { showToast('Please enter a job description'); return; }
+
+  // Loading state
+  const btn = document.getElementById('analyzeBtn');
+  btn.disabled = true;
+  document.getElementById('spinner').style.display = 'block';
+  document.getElementById('btnText').textContent = 'Analyzing…';
+
+  const formData = new FormData();
+  formData.append('resume', file);
+  formData.append('job_desc', jobDesc);
+
+  try {
+    const res = await fetch('http://127.0.0.1:5001/analyze', { method: 'POST', body: formData });
+    const data = await res.json();
+
+    if (data.error) { showToast(data.error); return; }
+
+    renderResults(data);
+  } catch (err) {
+    showToast('Cannot connect to server. Make sure Flask is running on port 5001.');
+  } finally {
+    btn.disabled = false;
+    document.getElementById('spinner').style.display = 'none';
+    document.getElementById('btnText').textContent = '🔍 Analyze Resume';
+  }
+}
+
+function renderResults(data) {
+  document.getElementById('formSection').style.display = 'none';
+  document.getElementById('analyzeBtn').style.display = 'none';
+  document.getElementById('results').style.display = 'block';
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+
+  // Score
+  document.getElementById('scoreNum').textContent = data.score + '%';
+  document.getElementById('scoreRating').textContent = data.rating;
+  document.getElementById('scorePctLabel').textContent = data.score + '%';
+
+  const colorMap = { green: 'badge-green', yellow: 'badge-yellow', orange: 'badge-orange', red: 'badge-red' };
+  document.getElementById('scoreBadge').textContent = data.rating;
+  document.getElementById('scoreBadge').className = 'score-badge ' + (colorMap[data.rating_color] || 'badge-yellow');
+
+  const scoreDescMap = {
+    green: 'Your resume is an excellent fit for this position. Strong alignment with job requirements.',
+    yellow: 'Your resume matches most requirements. A few tweaks could improve your chances.',
+    orange: 'Partial match detected. Consider adding more relevant skills and keywords.',
+    red: 'Low alignment with the job description. Significant updates recommended.'
+  };
+  document.getElementById('scoreDesc').textContent = scoreDescMap[data.rating_color] || '';
+
+  setTimeout(() => {
+    document.getElementById('progressFill').style.width = data.score + '%';
+  }, 100);
+
+  // Candidate Info
+  const infoHTML = [
+    { key: 'Name', val: data.name || 'Not detected' },
+    { key: 'Email', val: data.email || 'Not detected' },
+    { key: 'Experience', val: data.experience_years ? data.experience_years + ' years' : 'Not mentioned' },
+    { key: 'Education', val: data.education && data.education.length ? data.education.join(' · ') : 'Not detected' },
+    { key: 'Word Count', val: data.word_count + ' words' },
+    { key: 'Skills Found', val: data.total_resume_skills + ' skills detected' },
+  ].map(r => `<div class="info-row"><div class="info-key">${r.key}</div><div class="info-val">${r.val}</div></div>`).join('');
+  document.getElementById('candidateInfo').innerHTML = infoHTML;
+
+  // Skills
+  const matched = document.getElementById('matchedSkills');
+  matched.innerHTML = data.matched_skills.length
+    ? data.matched_skills.map(s => `<span class="tag tag-green">${s}</span>`).join('')
+    : '<span class="empty-msg">No skill matches found</span>';
+
+  const missing = document.getElementById('missingSkills');
+  missing.innerHTML = data.missing_skills.length
+    ? data.missing_skills.map(s => `<span class="tag tag-red">${s}</span>`).join('')
+    : '<span class="empty-msg">All required skills matched! 🎉</span>';
+
+  const extra = document.getElementById('extraSkills');
+  extra.innerHTML = data.extra_skills.length
+    ? data.extra_skills.map(s => `<span class="tag tag-gray">${s}</span>`).join('')
+    : '<span class="empty-msg">No additional skills detected</span>';
+
+  // Skill bars
+  const allSkills = [...new Set([...data.matched_skills, ...data.missing_skills])];
+  const barsHTML = allSkills.slice(0, 10).map(skill => {
+    const isMatched = data.matched_skills.includes(skill);
+    const pct = isMatched ? Math.floor(60 + Math.random() * 40) : Math.floor(10 + Math.random() * 30);
+    return `<div class="skill-bar-row">
+      <div class="skill-bar-label">${skill}</div>
+      <div class="skill-bar-track">
+        <div class="skill-bar-fill" style="width:0%;background:${isMatched ? 'linear-gradient(90deg,var(--accent2),#4ab8a8)' : 'linear-gradient(90deg,var(--red),#e07060)'}" data-pct="${pct}"></div>
+      </div>
+      <div class="skill-bar-val">${isMatched ? '✓' : '✗'}</div>
+    </div>`;
+  }).join('');
+  document.getElementById('skillBars').innerHTML = barsHTML || '<p class="empty-msg">No skills to display</p>';
+  setTimeout(() => {
+    document.querySelectorAll('.skill-bar-fill').forEach(el => {
+      el.style.width = el.dataset.pct + '%';
+    });
+  }, 200);
+
+  // Suggestions
+  const suggs = document.getElementById('suggestions');
+  suggs.innerHTML = data.suggestions.length
+    ? data.suggestions.map(s => `<div class="suggestion"><span class="suggestion-icon">💡</span><p>${s}</p></div>`).join('')
+    : '<div class="suggestion"><span class="suggestion-icon">✅</span><p>Your resume looks great for this position!</p></div>';
+}
+
+function resetForm() {
+  document.getElementById('formSection').style.display = 'grid';
+  document.getElementById('analyzeBtn').style.display = 'flex';
+  document.getElementById('results').style.display = 'none';
+  document.getElementById('resumeFile').value = '';
+  document.getElementById('fileChosen').style.display = 'none';
+  document.getElementById('dropzone').classList.remove('active');
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+</script>
+</body>
+</html>

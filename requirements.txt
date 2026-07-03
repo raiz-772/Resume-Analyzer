@@ -1,0 +1,6 @@
+flask
+flask-cors
+spacy
+pymupdf
+scikit-learn
+docx2txt
